@@ -1,0 +1,5 @@
+[package]
+name = "@async/futures-util"
+version = "0.3.32"
+description = ""
+license = "MIT"

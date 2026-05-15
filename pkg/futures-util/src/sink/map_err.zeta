@@ -1,0 +1,52 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/sink/map_err.rs
+
+use core::pin::Pin;
+use futures_core::stream::{ FusedStream, Stream };
+use futures_core::task::{ Context, Poll };
+use futures_sink::Sink;
+use pin_project_lite::pin_project;
+pin_project ! { #[doc = " Sink for the [`sink_map_err`](super::SinkExt::sink_map_err) method."] #[derive(Debug, Clone)] #[must_use = "sinks do nothing unless polled"] pub struct SinkMapErr<Si, F> { #[pin] sink: Si, f: Option<F> } }
+impl<Si, F> SinkMapErr<Si, F> {
+ fn new(sink: Si, f: F) -> Self {
+ Self { sink, f: Some(f) }
+ }
+ 
+ // [unsupported impl item]
+ fn take_f(self) -> F {
+ self.project().f.take().expect("polled MapErr after completion")
+ }
+ 
+}
+
+impl<Si, F, E, Item> Sink<Item> for SinkMapErr<Si, F> where Si: Sink<Item>, F: FnOnce {
+ type Error = E;
+ fn poll_ready(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ self.as_mut().project().sink.poll_ready(cx).map_err(| e | self.as_mut().take_f()(e))
+ }
+ 
+ fn start_send(self, item: Item) -> Result<(), Self::Error> {
+ self.as_mut().project().sink.start_send(item).map_err(| e | self.as_mut().take_f()(e))
+ }
+ 
+ fn poll_flush(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ self.as_mut().project().sink.poll_flush(cx).map_err(| e | self.as_mut().take_f()(e))
+ }
+ 
+ fn poll_close(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ self.as_mut().project().sink.poll_close(cx).map_err(| e | self.as_mut().take_f()(e))
+ }
+ 
+}
+
+impl<S: Stream, F> Stream for SinkMapErr<S, F> {
+ type Item = S::Item;
+ // [unsupported impl item]
+}
+
+impl<S: FusedStream, F> FusedStream for SinkMapErr<S, F> {
+ fn is_terminated(&self) -> bool {
+ self.sink.is_terminated()
+ }
+ 
+}
+

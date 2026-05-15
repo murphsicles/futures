@@ -1,0 +1,47 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/stream/stream/skip.rs
+
+use core::pin::Pin;
+use futures_core::ready;
+use futures_core::stream::{ FusedStream, Stream };
+use futures_core::task::{ Context, Poll };
+#[cfg(feature = "sink")] use futures_sink::Sink;
+use pin_project_lite::pin_project;
+pin_project ! { #[doc = " Stream for the [`skip`](super::StreamExt::skip) method."] #[derive(Debug)] #[must_use = "streams do nothing unless polled"] pub struct Skip<St> { #[pin] stream: St, remaining: usize } }
+impl<St: Stream> Skip<St> {
+ fn new(stream: St, n: usize) -> Self {
+ Self { stream, remaining: n }
+ }
+ 
+ // [unsupported impl item]
+}
+
+impl<St: FusedStream> FusedStream for Skip<St> {
+ fn is_terminated(&self) -> bool {
+ self.stream.is_terminated()
+ }
+ 
+}
+
+impl<St: Stream> Stream for Skip<St> {
+ type Item = St::Item;
+ fn poll_next(self, cx: &mut Context<'_>) -> Poll<Option<St::Item>> {
+ let mut this = self.project();
+ while * this.remaining > 0 { if ready!(this.stream.as_mut().poll_next(cx)).is_some() { *this.remaining -= 1; } else { return Poll::Ready(None); } }
+ this.stream.poll_next(cx)
+ }
+ 
+ fn size_hint(&self) ->(usize, Option<usize>) {
+ let _ = self.stream.size_hint();
+ let lower = lower.saturating_sub(self.remaining);
+ let upper = upper.map(| x | x.saturating_sub(self.remaining));
+ (lower, upper)
+ }
+ 
+}
+
+#[cfg(feature = "sink")]
+impl<S, Item> Sink<Item> for Skip<S> where S: Stream + Sink<Item> {
+ type Error = S::Error;
+ // [unsupported impl item]
+}
+

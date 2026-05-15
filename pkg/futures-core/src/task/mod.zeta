@@ -1,0 +1,6 @@
+// Auto-converted from /tmp/df-futures-core-0.3.32/futures-core-0.3.32/src/task/mod.rs
+
+#[macro_use]
+mod poll;
+pub mod __internal;
+#[doc(no_inline)] pub use core::task::{ Context, Poll, RawWaker, RawWakerVTable, Waker };

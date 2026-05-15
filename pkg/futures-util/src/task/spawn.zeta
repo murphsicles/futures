@@ -1,0 +1,27 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/task/spawn.rs
+
+use futures_task::{ LocalSpawn, Spawn };
+#[cfg(feature = "compat")] use crate::compat::Compat;
+#[cfg(feature = "channel")] #[cfg(feature = "std")] use crate::future::{ FutureExt, RemoteHandle };
+#[cfg(feature = "alloc")] use alloc::boxed::Box;
+#[cfg(feature = "alloc")] use futures_core::future::Future;
+#[cfg(feature = "alloc")] use futures_task::{ FutureObj, LocalFutureObj, SpawnError };
+impl<Sp: Sized> SpawnExt for Sp where Sp: Spawn {
+}
+
+impl<Sp: Sized> LocalSpawnExt for Sp where Sp: LocalSpawn {
+}
+
+/// Extension trait for `Spawn`.
+pub trait SpawnExt {
+ fn spawn<Fut>(&self, future: Fut) -> Result<(), SpawnError> where Fut: Future<_> + Send + static;
+ fn spawn_with_handle<Fut>(&self, future: Fut) -> Result<RemoteHandle<Fut::Output>, SpawnError> where Fut: Future + Send + static, Fut::Output: Send;
+ fn compat(self) -> Compat<Self> where Self: Sized
+}
+
+/// Extension trait for `LocalSpawn`.
+pub trait LocalSpawnExt {
+ fn spawn_local<Fut>(&self, future: Fut) -> Result<(), SpawnError> where Fut: Future<_> + static;
+ fn spawn_local_with_handle<Fut>(&self, future: Fut) -> Result<RemoteHandle<Fut::Output>, SpawnError> where Fut: Future + static
+}
+

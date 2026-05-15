@@ -1,0 +1,150 @@
+// Auto-converted from /tmp/df-futures-sink-0.3.32/futures-sink-0.3.32/src/lib.rs
+
+// [unsupported item]
+// [unsupported item]
+use core::ops::DerefMut;
+use core::pin::Pin;
+use core::task::{ Context, Poll };
+/// A `Sink` is a value into which other values can be sent, asynchronously.
+/// 
+/// Basic examples of sinks include the sending side of:
+/// 
+/// - Channels
+/// - Sockets
+/// - Pipes
+/// 
+/// In addition to such "primitive" sinks, it's typical to layer additional
+/// functionality, such as buffering, on top of an existing sink.
+/// 
+/// Sending to a sink is "asynchronous" in the sense that the value may not be
+/// sent in its entirety immediately. Instead, values are sent in a two-phase
+/// way: first by initiating a send, and then by polling for completion. This
+/// two-phase setup is analogous to buffered writing in synchronous code, where
+/// writes often succeed immediately, but internally are buffered and are
+/// *actually* written only upon flushing.
+/// 
+/// In addition, the `Sink` may be *full*, in which case it is not even possible
+/// to start the sending process.
+/// 
+/// As with `Future` and `Stream`, the `Sink` trait is built from a few core
+/// required methods, and a host of default methods for working in a
+/// higher-level way. The `Sink::send_all` combinator is of particular
+/// importance: you can use it to send an entire stream to a sink, which is
+/// the simplest way to ultimately consume a stream.
+#[must_use = "sinks do nothing unless polled"]
+pub trait Sink<Item> {
+ type Error;
+ fn poll_ready(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>>;
+ fn start_send(self, item: Item) -> Result<(), Self::Error>;
+ fn poll_flush(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>>;
+ fn poll_close(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>>
+}
+
+impl<S: Sized + Sink<Item> + Unpin, Item> Sink<Item> for &mut S {
+ type Error = S::Error;
+ fn poll_ready(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ Pin::new(&mut * *self).poll_ready(cx)
+ }
+ 
+ fn start_send(self, item: Item) -> Result<(), Self::Error> {
+ Pin::new(&mut * *self).start_send(item)
+ }
+ 
+ fn poll_flush(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ Pin::new(&mut * *self).poll_flush(cx)
+ }
+ 
+ fn poll_close(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ Pin::new(&mut * *self).poll_close(cx)
+ }
+ 
+}
+
+impl<P, Item> Sink<Item> for Pin<P> where P: DerefMut + Unpin, P::Target: Sink<Item> {
+ type Error = Sink<Item>::Error;
+ fn poll_ready(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ self.get_mut().as_mut().poll_ready(cx)
+ }
+ 
+ fn start_send(self, item: Item) -> Result<(), Self::Error> {
+ self.get_mut().as_mut().start_send(item)
+ }
+ 
+ fn poll_flush(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ self.get_mut().as_mut().poll_flush(cx)
+ }
+ 
+ fn poll_close(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ self.get_mut().as_mut().poll_close(cx)
+ }
+ 
+}
+
+#[cfg(feature = "alloc")]
+mod if_alloc {
+ use super::*;
+ use core::convert::Infallible as Never;
+ impl<T> Sink<T> for alloc::vec::Vec<T> {
+ type Error = Never;
+ fn poll_ready(self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ Poll::Ready(Ok(()))
+ }
+ 
+ fn start_send(self, item: T) -> Result<(), Self::Error> {
+ unsafe { self.get_unchecked_mut() } . push(item);
+ Ok(())
+ }
+ 
+ fn poll_flush(self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ Poll::Ready(Ok(()))
+ }
+ 
+ fn poll_close(self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ Poll::Ready(Ok(()))
+ }
+ 
+ }
+ 
+ impl<T> Sink<T> for alloc::collections::VecDeque<T> {
+ type Error = Never;
+ fn poll_ready(self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ Poll::Ready(Ok(()))
+ }
+ 
+ fn start_send(self, item: T) -> Result<(), Self::Error> {
+ unsafe { self.get_unchecked_mut() } . push_back(item);
+ Ok(())
+ }
+ 
+ fn poll_flush(self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ Poll::Ready(Ok(()))
+ }
+ 
+ fn poll_close(self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ Poll::Ready(Ok(()))
+ }
+ 
+ }
+ 
+ impl<S: Sized + Sink<Item> + Unpin, Item> Sink<Item> for alloc::boxed::Box<S> {
+ type Error = S::Error;
+ fn poll_ready(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ Pin::new(&mut * *self).poll_ready(cx)
+ }
+ 
+ fn start_send(self, item: Item) -> Result<(), Self::Error> {
+ Pin::new(&mut * *self).start_send(item)
+ }
+ 
+ fn poll_flush(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ Pin::new(&mut * *self).poll_flush(cx)
+ }
+ 
+ fn poll_close(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ Pin::new(&mut * *self).poll_close(cx)
+ }
+ 
+ }
+ 
+}
+

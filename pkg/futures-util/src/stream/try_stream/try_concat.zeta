@@ -1,0 +1,25 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/stream/try_stream/try_concat.rs
+
+use core::pin::Pin;
+use futures_core::future::Future;
+use futures_core::ready;
+use futures_core::stream::TryStream;
+use futures_core::task::{ Context, Poll };
+use pin_project_lite::pin_project;
+pin_project ! { #[doc = " Future for the [`try_concat`](super::TryStreamExt::try_concat) method."] #[derive(Debug)] #[must_use = "futures do nothing unless you `.await` or poll them"] pub struct TryConcat<St: TryStream> { #[pin] stream: St, accum: Option<St::Ok> } }
+impl<St> TryConcat<St> where St: TryStream, St::Ok: Extend<IntoIterator::Item> + IntoIterator + Default {
+ fn new(stream: St) -> Self {
+ Self { stream, accum: None }
+ }
+ 
+}
+
+impl<St> Future for TryConcat<St> where St: TryStream, St::Ok: Extend<IntoIterator::Item> + IntoIterator + Default {
+ type Output = Result<St::Ok, St::Error>;
+ fn poll(self, cx: &mut Context<'_>) -> Poll<Self::Output> {
+ let mut this = self.project();
+ Poll::Ready(Ok(loop { if let Some(x) = ready!(this.stream.as_mut().try_poll_next(cx) ?) { if let Some(a) = this.accum { a.extend(x) } else { *this.accum = Some(x) } } else { break this.accum.take().unwrap_or_default(); } }))
+ }
+ 
+}
+

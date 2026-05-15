@@ -1,0 +1,159 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/stream/stream/mod.rs
+
+use crate::future::{ assert_future, Either };
+use crate::stream::assert_stream;
+#[cfg(feature = "alloc")] use alloc::boxed::Box;
+#[cfg(feature = "alloc")] use alloc::vec::Vec;
+use core::pin::Pin;
+#[cfg(feature = "sink")] use futures_core::stream::TryStream;
+#[cfg(feature = "alloc")] use futures_core::stream::{ BoxStream, LocalBoxStream };
+use futures_core::{ future::Future, stream::{ FusedStream, Stream }, task::{ Context, Poll } };
+#[cfg(feature = "sink")] use futures_sink::Sink;
+use crate::fns::{ inspect_fn, InspectFn };
+mod chain;
+#[allow(unreachable_pub)] pub use self::chain::Chain;
+mod collect;
+#[allow(unreachable_pub)] pub use self::collect::Collect;
+mod unzip;
+#[allow(unreachable_pub)] pub use self::unzip::Unzip;
+mod concat;
+#[allow(unreachable_pub)] pub use self::concat::Concat;
+mod count;
+#[allow(unreachable_pub)] pub use self::count::Count;
+mod cycle;
+#[allow(unreachable_pub)] pub use self::cycle::Cycle;
+mod enumerate;
+#[allow(unreachable_pub)] pub use self::enumerate::Enumerate;
+mod filter;
+#[allow(unreachable_pub)] pub use self::filter::Filter;
+mod filter_map;
+#[allow(unreachable_pub)] pub use self::filter_map::FilterMap;
+mod flatten;
+delegate_all!(#[doc = " Stream for the [`flatten`](StreamExt::flatten) method."] Flatten<St>(flatten::Flatten<St, St::Item>): Debug + Sink + Stream + FusedStream + AccessInner [St, (.)] + New [| x: St | flatten::Flatten::new(x)] where St: Stream);
+mod fold;
+#[allow(unreachable_pub)] pub use self::fold::Fold;
+mod any;
+#[allow(unreachable_pub)] pub use self::any::Any;
+mod all;
+#[allow(unreachable_pub)] pub use self::all::All;
+#[cfg(feature = "sink")]
+mod forward;
+#[cfg(feature = "sink")] delegate_all!(#[doc = " Future for the [`forward`](super::StreamExt::forward) method."] #[cfg_attr(docsrs, doc(cfg(feature = "sink")))] Forward<St, Si>(forward::Forward<St, Si, St::Ok>): Debug + Future + FusedFuture + New [| x: St, y: Si | forward::Forward::new(x, y)] where St: TryStream);
+mod for_each;
+#[allow(unreachable_pub)] pub use self::for_each::ForEach;
+mod fuse;
+#[allow(unreachable_pub)] pub use self::fuse::Fuse;
+mod into_future;
+#[allow(unreachable_pub)] pub use self::into_future::StreamFuture;
+delegate_all!(#[doc = " Stream for the [`inspect`](StreamExt::inspect) method."] Inspect<St, F>(map::Map < St, InspectFn<F>>): Debug + Sink + Stream + FusedStream + AccessInner [St, (.)] + New [| x: St, f: F | map::Map::new(x, inspect_fn(f))]);
+mod map;
+#[allow(unreachable_pub)] pub use self::map::Map;
+delegate_all!(#[doc = " Stream for the [`flat_map`](StreamExt::flat_map) method."] FlatMap<St, U, F>(flatten::Flatten < Map<St, F>, U >): Debug + Sink + Stream + FusedStream + AccessInner [St, (. .)] + New [| x: St, f: F | flatten::Flatten::new(Map::new(x, f))]);
+mod next;
+#[allow(unreachable_pub)] pub use self::next::Next;
+mod select_next_some;
+#[allow(unreachable_pub)] pub use self::select_next_some::SelectNextSome;
+mod peek;
+#[allow(unreachable_pub)] pub use self::peek::{ NextIf, NextIfEq, Peek, PeekMut, Peekable };
+mod skip;
+#[allow(unreachable_pub)] pub use self::skip::Skip;
+mod skip_while;
+#[allow(unreachable_pub)] pub use self::skip_while::SkipWhile;
+mod take;
+#[allow(unreachable_pub)] pub use self::take::Take;
+mod take_while;
+#[allow(unreachable_pub)] pub use self::take_while::TakeWhile;
+mod take_until;
+#[allow(unreachable_pub)] pub use self::take_until::TakeUntil;
+mod then;
+#[allow(unreachable_pub)] pub use self::then::Then;
+mod zip;
+#[allow(unreachable_pub)] pub use self::zip::Zip;
+#[cfg(feature = "alloc")]
+mod chunks;
+#[cfg(feature = "alloc")] #[allow(unreachable_pub)] pub use self::chunks::Chunks;
+#[cfg(feature = "alloc")]
+mod ready_chunks;
+#[cfg(feature = "alloc")] #[allow(unreachable_pub)] pub use self::ready_chunks::ReadyChunks;
+mod scan;
+#[allow(unreachable_pub)] pub use self::scan::Scan;
+#[cfg_attr(target_os = "none", cfg(target_has_atomic = "ptr"))]
+#[cfg(feature = "alloc")]
+mod buffer_unordered;
+#[cfg_attr(target_os = "none", cfg(target_has_atomic = "ptr"))] #[cfg(feature = "alloc")] #[allow(unreachable_pub)] pub use self::buffer_unordered::BufferUnordered;
+#[cfg_attr(target_os = "none", cfg(target_has_atomic = "ptr"))]
+#[cfg(feature = "alloc")]
+mod buffered;
+#[cfg_attr(target_os = "none", cfg(target_has_atomic = "ptr"))] #[cfg(feature = "alloc")] #[allow(unreachable_pub)] pub use self::buffered::Buffered;
+#[cfg_attr(target_os = "none", cfg(target_has_atomic = "ptr"))]
+#[cfg(feature = "alloc")]
+mod flatten_unordered;
+#[cfg_attr(target_os = "none", cfg(target_has_atomic = "ptr"))] #[cfg(feature = "alloc")] #[allow(unreachable_pub)] pub use self::flatten_unordered::FlattenUnordered;
+#[cfg_attr(target_os = "none", cfg(target_has_atomic = "ptr"))] #[cfg(feature = "alloc")] delegate_all!(#[doc = " Stream for the [`flat_map_unordered`](StreamExt::flat_map_unordered) method."] FlatMapUnordered<St, U, F>(FlattenUnordered < Map<St, F>>): Debug + Sink + Stream + FusedStream + AccessInner [St, (. .)] + New [| x: St, limit: Option<usize>, f: F | FlattenUnordered::new(Map::new(x, f), limit)] where St: Stream, U: Stream, U: Unpin, F: FnMut(St::Item) -> U);
+#[cfg_attr(target_os = "none", cfg(target_has_atomic = "ptr"))]
+#[cfg(feature = "alloc")]
+mod for_each_concurrent;
+#[cfg_attr(target_os = "none", cfg(target_has_atomic = "ptr"))] #[cfg(feature = "alloc")] #[allow(unreachable_pub)] pub use self::for_each_concurrent::ForEachConcurrent;
+#[cfg_attr(target_os = "none", cfg(target_has_atomic = "ptr"))]
+#[cfg(feature = "sink")]
+#[cfg_attr(docsrs, doc(cfg(feature = "sink")))]
+#[cfg(feature = "alloc")]
+mod split;
+#[cfg_attr(target_os = "none", cfg(target_has_atomic = "ptr"))] #[cfg(feature = "sink")] #[cfg_attr(docsrs, doc(cfg(feature = "sink")))] #[cfg(feature = "alloc")] #[allow(unreachable_pub)] pub use self::split::{ ReuniteError, SplitSink, SplitStream };
+#[cfg(feature = "std")]
+mod catch_unwind;
+#[cfg(feature = "std")] #[allow(unreachable_pub)] pub use self::catch_unwind::CatchUnwind;
+impl<T: Sized> StreamExt for T where T: Stream {
+}
+
+/// An extension trait for `Stream`s that provides a variety of convenient
+/// combinator functions.
+pub trait StreamExt {
+ fn next(&mut self) -> Next<'_, Self> where Self: Unpin;
+ fn into_future(self) -> StreamFuture<Self> where Self: Sized + Unpin;
+ fn map<T, F>(self, f: F) -> Map<Self, F> where F: FnMut, Self: Sized;
+ fn enumerate(self) -> Enumerate<Self> where Self: Sized;
+ fn filter<Fut, F>(self, f: F) -> Filter<Self, Fut, F> where F: FnMut, Fut: Future<_>, Self: Sized;
+ fn filter_map<Fut, T, F>(self, f: F) -> FilterMap<Self, Fut, F> where F: FnMut, Fut: Future<_>, Self: Sized;
+ fn then<Fut, F>(self, f: F) -> Then<Self, Fut, F> where F: FnMut, Fut: Future, Self: Sized;
+ fn collect<C: Default + Extend<Self::Item>>(self) -> Collect<Self, C> where Self: Sized;
+ fn unzip<A, B, FromA, FromB>(self) -> Unzip<Self, FromA, FromB> where FromA: Default + Extend<A>, FromB: Default + Extend<B>, Self: Sized + Stream<_>;
+ fn concat(self) -> Concat<Self> where Self: Sized, Self::Item: Extend<IntoIterator::Item> + IntoIterator + Default;
+ fn count(self) -> Count<Self> where Self: Sized;
+ fn cycle(self) -> Cycle<Self> where Self: Sized + Clone;
+ fn fold<T, Fut, F>(self, init: T, f: F) -> Fold<Self, Fut, T, F> where F: FnMut, Fut: Future<_>, Self: Sized;
+ fn any<Fut, F>(self, f: F) -> Any<Self, Fut, F> where F: FnMut, Fut: Future<_>, Self: Sized;
+ fn all<Fut, F>(self, f: F) -> All<Self, Fut, F> where F: FnMut, Fut: Future<_>, Self: Sized;
+ fn flatten(self) -> Flatten<Self> where Self::Item: Stream, Self: Sized;
+ fn flatten_unordered(self, limit: impl Into<Option<usize>>) -> FlattenUnordered<Self> where Self::Item: Stream + Unpin, Self: Sized;
+ fn flat_map<U, F>(self, f: F) -> FlatMap<Self, U, F> where F: FnMut, U: Stream, Self: Sized;
+ fn flat_map_unordered<U, F>(self, limit: impl Into<Option<usize>>, f: F) -> FlatMapUnordered<Self, U, F> where U: Stream + Unpin, F: FnMut, Self: Sized;
+ fn scan<S, B, Fut, F>(self, initial_state: S, f: F) -> Scan<Self, S, Fut, F> where F: FnMut, Fut: Future<_>, Self: Sized;
+ fn skip_while<Fut, F>(self, f: F) -> SkipWhile<Self, Fut, F> where F: FnMut, Fut: Future<_>, Self: Sized;
+ fn take_while<Fut, F>(self, f: F) -> TakeWhile<Self, Fut, F> where F: FnMut, Fut: Future<_>, Self: Sized;
+ fn take_until<Fut>(self, fut: Fut) -> TakeUntil<Self, Fut> where Fut: Future, Self: Sized;
+ fn for_each<Fut, F>(self, f: F) -> ForEach<Self, Fut, F> where F: FnMut, Fut: Future<_>, Self: Sized;
+ fn for_each_concurrent<Fut, F>(self, limit: impl Into<Option<usize>>, f: F) -> ForEachConcurrent<Self, Fut, F> where F: FnMut, Fut: Future<_>, Self: Sized;
+ fn take(self, n: usize) -> Take<Self> where Self: Sized;
+ fn skip(self, n: usize) -> Skip<Self> where Self: Sized;
+ fn fuse(self) -> Fuse<Self> where Self: Sized;
+ fn by_ref(&mut self) -> &mut Self;
+ fn catch_unwind(self) -> CatchUnwind<Self> where Self: Sized + std::panic::UnwindSafe;
+ fn boxed<a>(self) -> BoxStream<'a, Self::Item> where Self: Sized + Send + a;
+ fn boxed_local<a>(self) -> LocalBoxStream<'a, Self::Item> where Self: Sized + a;
+ fn buffered(self, n: usize) -> Buffered<Self> where Self::Item: Future, Self: Sized;
+ fn buffer_unordered(self, n: usize) -> BufferUnordered<Self> where Self::Item: Future, Self: Sized;
+ fn zip<St>(self, other: St) -> Zip<Self, St> where St: Stream, Self: Sized;
+ fn chain<St>(self, other: St) -> Chain<Self, St> where St: Stream<_>, Self: Sized;
+ fn peekable(self) -> Peekable<Self> where Self: Sized;
+ fn chunks(self, capacity: usize) -> Chunks<Self> where Self: Sized;
+ fn ready_chunks(self, capacity: usize) -> ReadyChunks<Self> where Self: Sized;
+ fn forward<S>(self, sink: S) -> Forward<Self, S> where S: Sink<Self::Ok, _>, Self: TryStream + Sized;
+ fn split<Item>(self) ->(SplitSink<Self, Item>, SplitStream<Self>) where Self: Sink<Item> + Sized;
+ fn inspect<F>(self, f: F) -> Inspect<Self, F> where F: FnMut, Self: Sized;
+ fn left_stream<B>(self) -> Either<Self, B> where B: Stream<_>, Self: Sized;
+ fn right_stream<B>(self) -> Either<B, Self> where B: Stream<_>, Self: Sized;
+ fn poll_next_unpin(&mut self, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> where Self: Unpin;
+ fn select_next_some(&mut self) -> SelectNextSome<'_, Self> where Self: Unpin + FusedStream
+}
+

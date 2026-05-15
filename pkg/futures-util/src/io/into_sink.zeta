@@ -1,0 +1,57 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/io/into_sink.rs
+
+use futures_core::ready;
+use futures_core::task::{ Context, Poll };
+use futures_io::AsyncWrite;
+use futures_sink::Sink;
+use pin_project_lite::pin_project;
+use std::io;
+use std::pin::Pin;
+#[derive(Debug)]
+struct Block<Item> {
+ offset: usize,
+ bytes: Item,
+}
+
+pin_project ! { #[doc = " Sink for the [`into_sink`](super::AsyncWriteExt::into_sink) method."] #[must_use = "sinks do nothing unless polled"] #[derive(Debug)] #[cfg_attr(docsrs, doc(cfg(feature = "sink")))] pub struct IntoSink<W, Item> { #[pin] writer: W, buffer: Option < Block<Item>> } }
+impl<W: AsyncWrite, Item: AsRef<[u8]>> IntoSink<W, Item> {
+ fn new(writer: W) -> Self {
+ Self { writer, buffer: None }
+ }
+ 
+ fn poll_flush_buffer(self, cx: &mut Context<'_>) -> Poll<Result<(), io::Error>> {
+ let mut this = self.project();
+ if let Some(buffer) = this.buffer { loop { let bytes = buffer.bytes.as_ref(); let written = ready!(this.writer.as_mut().poll_write(cx, &bytes [buffer.offset ..])) ?; buffer.offset += written; if buffer.offset == bytes.len() { break; } } }
+ *this.buffer = None;
+ Poll::Ready(Ok(()))
+ }
+ 
+}
+
+impl<W: AsyncWrite, Item: AsRef<[u8]>> Sink<Item> for IntoSink<W, Item> {
+ type Error = io::Error;
+ fn poll_ready(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ ready!(self.poll_flush_buffer(cx)) ?;
+ Poll::Ready(Ok(()))
+ }
+ 
+ fn start_send(self, item: Item) -> Result<(), Self::Error> {
+ debug_assert!(self.buffer.is_none());
+ *self.project().buffer = Some(Block { offset: 0, bytes: item });
+ Ok(())
+ }
+ 
+ fn poll_flush(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ ready!(self.as_mut().poll_flush_buffer(cx)) ?;
+ ready!(self.project().writer.poll_flush(cx)) ?;
+ Poll::Ready(Ok(()))
+ }
+ 
+ fn poll_close(self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+ ready!(self.as_mut().poll_flush_buffer(cx)) ?;
+ ready!(self.project().writer.poll_close(cx)) ?;
+ Poll::Ready(Ok(()))
+ }
+ 
+}
+

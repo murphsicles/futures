@@ -1,0 +1,62 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/future/future/mod.rs
+
+use crate::fns::{ inspect_fn, into_fn, ok_fn, InspectFn, IntoFn, OkFn };
+use crate::future::{ assert_future, Either };
+use crate::never::Never;
+use crate::stream::assert_stream;
+#[cfg(feature = "alloc")] use alloc::boxed::Box;
+use core::pin::pin;
+use core::pin::Pin;
+#[cfg(feature = "alloc")] use futures_core::future::{ BoxFuture, LocalBoxFuture };
+use futures_core::{ future::Future, stream::Stream, task::{ Context, Poll } };
+mod flatten;
+mod fuse;
+mod map;
+delegate_all!(#[doc = " Future for the [`flatten`](super::FutureExt::flatten) method."] Flatten<F>(flatten::Flatten < F, < F as Future >::Output >): Debug + Future + FusedFuture + New [| x: F | flatten::Flatten::new(x)] where F: Future);
+delegate_all!(#[doc = " Stream for the [`flatten_stream`](FutureExt::flatten_stream) method."] FlattenStream<F>(flatten::Flatten < F, < F as Future >::Output >): Debug + Sink + Stream + FusedStream + New [| x: F | flatten::Flatten::new(x)] where F: Future);
+#[allow(unreachable_pub)] pub use fuse::Fuse;
+delegate_all!(#[doc = " Future for the [`map`](super::FutureExt::map) method."] Map<Fut, F>(map::Map<Fut, F>): Debug + Future + FusedFuture + New [| x: Fut, f: F | map::Map::new(x, f)]);
+delegate_all!(#[doc = " Stream for the [`into_stream`](FutureExt::into_stream) method."] IntoStream<F>(crate::stream::Once<F>): Debug + Stream + FusedStream + New [| x: F | crate::stream::Once::new(x)]);
+delegate_all!(#[doc = " Future for the [`map_into`](FutureExt::map_into) combinator."] MapInto<Fut, T>(Map < Fut, IntoFn<T>>): Debug + Future + FusedFuture + New [| x: Fut | Map::new(x, into_fn())]);
+delegate_all!(#[doc = " Future for the [`then`](FutureExt::then) method."] Then<Fut1, Fut2, F>(flatten::Flatten < Map<Fut1, F>, Fut2 >): Debug + Future + FusedFuture + New [| x: Fut1, y: F | flatten::Flatten::new(Map::new(x, y))]);
+delegate_all!(#[doc = " Future for the [`inspect`](FutureExt::inspect) method."] Inspect<Fut, F>(map::Map < Fut, InspectFn<F>>): Debug + Future + FusedFuture + New [| x: Fut, f: F | map::Map::new(x, inspect_fn(f))]);
+delegate_all!(#[doc = " Future for the [`never_error`](super::FutureExt::never_error) combinator."] NeverError<Fut>(Map < Fut, OkFn<Never>>): Debug + Future + FusedFuture + New [| x: Fut | Map::new(x, ok_fn())]);
+delegate_all!(#[doc = " Future for the [`unit_error`](super::FutureExt::unit_error) combinator."] UnitError<Fut>(Map < Fut, OkFn<()>>): Debug + Future + FusedFuture + New [| x: Fut | Map::new(x, ok_fn())]);
+#[cfg(feature = "std")]
+mod catch_unwind;
+#[cfg(feature = "std")] #[allow(unreachable_pub)] pub use self::catch_unwind::CatchUnwind;
+#[cfg(feature = "channel")]
+#[cfg_attr(docsrs, doc(cfg(feature = "channel")))]
+#[cfg(feature = "std")]
+mod remote_handle;
+#[cfg(feature = "channel")] #[cfg_attr(docsrs, doc(cfg(feature = "channel")))] #[cfg(feature = "std")] #[allow(unreachable_pub)] pub use self::remote_handle::{ Remote, RemoteHandle };
+#[cfg(any(feature = "std", all(feature = "alloc", feature = "spin")))]
+mod shared;
+#[cfg(any(feature = "std", all(feature = "alloc", feature = "spin")))] pub use self::shared::{ Shared, WeakShared };
+impl<T: Sized> FutureExt for T where T: Future {
+}
+
+/// An extension trait for `Future`s that provides a variety of convenient
+/// adapters.
+pub trait FutureExt {
+ fn map<U, F>(self, f: F) -> Map<Self, F> where F: FnOnce, Self: Sized;
+ fn map_into<U>(self) -> MapInto<Self, U> where Self::Output: Into<U>, Self: Sized;
+ fn then<Fut, F>(self, f: F) -> Then<Self, Fut, F> where F: FnOnce, Fut: Future, Self: Sized;
+ fn left_future<B>(self) -> Either<Self, B> where B: Future<_>, Self: Sized;
+ fn right_future<A>(self) -> Either<A, Self> where A: Future<_>, Self: Sized;
+ fn into_stream(self) -> IntoStream<Self> where Self: Sized;
+ fn flatten(self) -> Flatten<Self> where Self::Output: Future, Self: Sized;
+ fn flatten_stream(self) -> FlattenStream<Self> where Self::Output: Stream, Self: Sized;
+ fn fuse(self) -> Fuse<Self> where Self: Sized;
+ fn inspect<F>(self, f: F) -> Inspect<Self, F> where F: FnOnce, Self: Sized;
+ fn catch_unwind(self) -> CatchUnwind<Self> where Self: Sized + std::panic::UnwindSafe;
+ fn shared(self) -> Shared<Self> where Self: Sized, Self::Output: Clone;
+ fn remote_handle(self) ->(Remote<Self>, RemoteHandle<Self::Output>) where Self: Sized;
+ fn boxed<a>(self) -> BoxFuture<'a, Self::Output> where Self: Sized + Send + a;
+ fn boxed_local<a>(self) -> LocalBoxFuture<'a, Self::Output> where Self: Sized + a;
+ fn unit_error(self) -> UnitError<Self> where Self: Sized;
+ fn never_error(self) -> NeverError<Self> where Self: Sized;
+ fn poll_unpin(&mut self, cx: &mut Context<'_>) -> Poll<Self::Output> where Self: Unpin;
+ fn now_or_never(self) -> Option<Self::Output> where Self: Sized
+}
+

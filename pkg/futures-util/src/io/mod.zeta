@@ -1,0 +1,137 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/io/mod.rs
+
+#[cfg(feature = "io-compat")] #[cfg_attr(docsrs, doc(cfg(feature = "io-compat")))] use crate::compat::Compat;
+use crate::future::assert_future;
+use crate::stream::assert_stream;
+use std::{ pin::Pin, string::String, vec::Vec };
+#[doc(no_inline)] pub use std::io::{ Error, ErrorKind, IoSlice, IoSliceMut, Result, SeekFrom };
+pub use futures_io::{ AsyncBufRead, AsyncRead, AsyncSeek, AsyncWrite };
+const DEFAULT_BUF_SIZE: usize = 8 * 1024;
+
+mod allow_std;
+pub use self::allow_std::AllowStdIo;
+mod buf_reader;
+pub use self::buf_reader::{ BufReader, SeeKRelative };
+mod buf_writer;
+pub use self::buf_writer::BufWriter;
+mod line_writer;
+pub use self::line_writer::LineWriter;
+mod chain;
+pub use self::chain::Chain;
+mod close;
+pub use self::close::Close;
+mod copy;
+pub use self::copy::{ copy, Copy };
+mod copy_buf;
+pub use self::copy_buf::{ copy_buf, CopyBuf };
+mod copy_buf_abortable;
+pub use self::copy_buf_abortable::{ copy_buf_abortable, CopyBufAbortable };
+mod cursor;
+pub use self::cursor::Cursor;
+mod empty;
+pub use self::empty::{ empty, Empty };
+mod fill_buf;
+pub use self::fill_buf::FillBuf;
+mod flush;
+pub use self::flush::Flush;
+#[cfg(feature = "sink")]
+#[cfg_attr(docsrs, doc(cfg(feature = "sink")))]
+mod into_sink;
+#[cfg(feature = "sink")] #[cfg_attr(docsrs, doc(cfg(feature = "sink")))] pub use self::into_sink::IntoSink;
+mod lines;
+pub use self::lines::Lines;
+mod read;
+pub use self::read::Read;
+mod read_vectored;
+pub use self::read_vectored::ReadVectored;
+mod read_exact;
+pub use self::read_exact::ReadExact;
+mod read_line;
+pub use self::read_line::ReadLine;
+mod read_to_end;
+pub use self::read_to_end::ReadToEnd;
+mod read_to_string;
+pub use self::read_to_string::ReadToString;
+mod read_until;
+pub use self::read_until::ReadUntil;
+mod repeat;
+pub use self::repeat::{ repeat, Repeat };
+mod seek;
+pub use self::seek::Seek;
+mod sink;
+pub use self::sink::{ sink, Sink };
+mod split;
+pub use self::split::{ ReadHalf, ReuniteError, WriteHalf };
+mod take;
+pub use self::take::Take;
+mod window;
+pub use self::window::Window;
+mod write;
+pub use self::write::Write;
+mod write_vectored;
+pub use self::write_vectored::WriteVectored;
+mod write_all;
+pub use self::write_all::WriteAll;
+#[cfg(feature = "write-all-vectored")]
+mod write_all_vectored;
+#[cfg(feature = "write-all-vectored")] pub use self::write_all_vectored::WriteAllVectored;
+/// An extension trait which adds utility methods to `AsyncRead` types.
+pub trait AsyncReadExt {
+ fn chain<R>(self, next: R) -> Chain<Self, R> where Self: Sized, R: AsyncRead;
+ fn read<a>(&mut self, buf: &mut [u8]) -> Read<'a, Self> where Self: Unpin;
+ fn read_vectored<a>(&mut self, bufs: &mut [IoSliceMut<'a>]) -> ReadVectored<'a, Self> where Self: Unpin;
+ fn read_exact<a>(&mut self, buf: &mut [u8]) -> ReadExact<'a, Self> where Self: Unpin;
+ fn read_to_end<a>(&mut self, buf: &mut Vec<u8>) -> ReadToEnd<'a, Self> where Self: Unpin;
+ fn read_to_string<a>(&mut self, buf: &mut String) -> ReadToString<'a, Self> where Self: Unpin;
+ fn split(self) ->(ReadHalf<Self>, WriteHalf<Self>) where Self: AsyncWrite + Sized;
+ fn take(self, limit: u64) -> Take<Self> where Self: Sized;
+ fn compat(self) -> Compat<Self> where Self: Sized + Unpin
+}
+
+impl<R: AsyncRead + Sized> AsyncReadExt for R {
+}
+
+/// An extension trait which adds utility methods to `AsyncWrite` types.
+pub trait AsyncWriteExt {
+ fn flush(&mut self) -> Flush<'_, Self> where Self: Unpin;
+ fn close(&mut self) -> Close<'_, Self> where Self: Unpin;
+ fn write<a>(&mut self, buf: &[u8]) -> Write<'a, Self> where Self: Unpin;
+ fn write_vectored<a>(&mut self, bufs: &[IoSlice<'a>]) -> WriteVectored<'a, Self> where Self: Unpin;
+ fn write_all<a>(&mut self, buf: &[u8]) -> WriteAll<'a, Self> where Self: Unpin;
+ fn write_all_vectored<a>(&mut self, bufs: &mut [IoSlice<'a>]) -> WriteAllVectored<'a, Self> where Self: Unpin;
+ fn compat_write(self) -> Compat<Self> where Self: Sized + Unpin;
+ fn into_sink<Item: AsRef<[u8]>>(self) -> IntoSink<Self, Item> where Self: Sized
+}
+
+impl<W: AsyncWrite + Sized> AsyncWriteExt for W {
+}
+
+/// An extension trait which adds utility methods to `AsyncSeek` types.
+pub trait AsyncSeekExt {
+ fn seek(&mut self, pos: SeekFrom) -> Seek<'_, Self> where Self: Unpin;
+ fn stream_position(&mut self) -> Seek<'_, Self> where Self: Unpin
+}
+
+impl<S: AsyncSeek + Sized> AsyncSeekExt for S {
+}
+
+/// An extension trait which adds utility methods to `AsyncBufRead` types.
+pub trait AsyncBufReadExt {
+ fn fill_buf(&mut self) -> FillBuf<'_, Self> where Self: Unpin;
+ fn consume_unpin(&mut self, amt: usize) where Self: Unpin;
+ fn read_until<a>(&mut self, byte: u8, buf: &mut Vec<u8>) -> ReadUntil<'a, Self> where Self: Unpin;
+ fn read_line<a>(&mut self, buf: &mut String) -> ReadLine<'a, Self> where Self: Unpin;
+ fn lines(self) -> Lines<Self> where Self: Sized
+}
+
+impl<R: AsyncBufRead + Sized> AsyncBufReadExt for R {
+}
+
+fn assert_read<R>(reader: R) -> R where R: AsyncRead {
+ reader
+}
+
+fn assert_write<W>(writer: W) -> W where W: AsyncWrite {
+ writer
+}
+

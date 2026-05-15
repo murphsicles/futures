@@ -1,0 +1,293 @@
+// Auto-converted from /tmp/df-futures-task-0.3.32/futures-task-0.3.32/src/future_obj.rs
+
+use core::{ fmt, future::Future, marker::PhantomData, mem, pin::Pin, task::{ Context, Poll } };
+/// A custom trait object for polling futures, roughly akin to
+/// `Box<dyn Future<Output = T> + 'a>`.
+/// 
+/// This custom trait object was introduced as currently it is not possible to
+/// take `dyn Trait` by value and `Box<dyn Trait>` is not available in no_std
+/// contexts.
+pub struct LocalFutureObj<a, T> {
+ future: *mut(_),
+ drop_fn: _,
+ _marker: PhantomData<&()>,
+}
+
+impl<T> Unpin for LocalFutureObj<'_, T> {
+}
+
+unsafe fn remove_future_lifetime<a, T>(ptr: *mut(_)) -> *mut(_) {
+ unsafe { mem::transmute(ptr) }
+}
+
+unsafe fn remove_drop_lifetime<a, T>(ptr: _) -> _ {
+ unsafe { mem::transmute(ptr) }
+}
+
+impl<a, T> LocalFutureObj<'a, T> {
+ pub fn new(f: F) -> Self {
+ Self { future: unsafe { remove_future_lifetime(f.into_raw()) }, drop_fn: unsafe { remove_drop_lifetime(F::drop) }, _marker: PhantomData }
+ }
+ 
+ pub fn into_future_obj(self) -> FutureObj<'a, T> {
+ FutureObj(self)
+ }
+ 
+}
+
+impl<T> fmt::Debug for LocalFutureObj<'_, T> {
+ fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+ f.debug_struct("LocalFutureObj").finish()
+ }
+ 
+}
+
+impl<a, T> From<FutureObj<'a, T>> for LocalFutureObj<'a, T> {
+ fn from(f: FutureObj<'a, T>) -> Self {
+ f.0
+ }
+ 
+}
+
+impl<T> Future for LocalFutureObj<'_, T> {
+ type Output = T;
+ fn poll(self, cx: &mut Context<'_>) -> Poll<T> {
+ unsafe { Pin::new_unchecked(&mut * self.future).poll(cx) }
+ }
+ 
+}
+
+impl<T> Drop for LocalFutureObj<'_, T> {
+ fn drop(&mut self) {
+ unsafe { (self.drop_fn)(self.future) }
+ }
+ 
+}
+
+/// A custom trait object for polling futures, roughly akin to
+/// `Box<dyn Future<Output = T> + Send + 'a>`.
+/// 
+/// This custom trait object was introduced as currently it is not possible to
+/// take `dyn Trait` by value and `Box<dyn Trait>` is not available in no_std
+/// contexts.
+/// 
+/// You should generally not need to use this type outside of `no_std` or when
+/// implementing `Spawn`, consider using `BoxFuture` instead.
+pub struct FutureObj<a, T> {
+ (LocalFutureObj<'a, T>),
+}
+
+impl<T> Unpin for FutureObj<'_, T> {
+}
+
+unsafe impl<T> Send for FutureObj<'_, T> {
+}
+
+impl<a, T> FutureObj<'a, T> {
+ pub fn new(f: F) -> Self {
+ Self(LocalFutureObj::new(f))
+ }
+ 
+}
+
+impl<T> fmt::Debug for FutureObj<'_, T> {
+ fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+ f.debug_struct("FutureObj").finish()
+ }
+ 
+}
+
+impl<T> Future for FutureObj<'_, T> {
+ type Output = T;
+ fn poll(self, cx: &mut Context<'_>) -> Poll<T> {
+ Pin::new(&mut self.0).poll(cx)
+ }
+ 
+}
+
+/// A custom implementation of a future trait object for `FutureObj`, providing
+/// a vtable with drop support.
+/// 
+/// This custom representation is typically used only in `no_std` contexts,
+/// where the default `Box`-based implementation is not available.
+/// 
+/// # Safety
+/// 
+/// See the safety notes on individual methods for what guarantees an
+/// implementor must provide.
+pub trait UnsafeFutureObj<a, T> {
+ fn into_raw(self) -> *mut(_);
+ fn drop(ptr: *mut(_))
+}
+
+unsafe impl<a, T, F> UnsafeFutureObj<a, T> for &mut F where F: Future<_> + Unpin + a {
+ fn into_raw(self) -> *mut(_) {
+ self as * mut dyn Future<Output = T>
+ }
+ 
+ fn drop(_ptr: *mut(_)) {
+ }
+ 
+}
+
+unsafe impl<a, T> UnsafeFutureObj<a, T> for &mut(_) {
+ fn into_raw(self) -> *mut(_) {
+ self as * mut dyn Future<Output = T>
+ }
+ 
+ fn drop(_ptr: *mut(_)) {
+ }
+ 
+}
+
+unsafe impl<a, T, F> UnsafeFutureObj<a, T> for Pin<&mut F> where F: Future<_> + a {
+ fn into_raw(self) -> *mut(_) {
+ unsafe { self.get_unchecked_mut() as * mut dyn Future<Output = T> }
+ }
+ 
+ fn drop(_ptr: *mut(_)) {
+ }
+ 
+}
+
+unsafe impl<a, T> UnsafeFutureObj<a, T> for Pin<&mut(_)> {
+ fn into_raw(self) -> *mut(_) {
+ unsafe { self.get_unchecked_mut() as * mut dyn Future<Output = T> }
+ }
+ 
+ fn drop(_ptr: *mut(_)) {
+ }
+ 
+}
+
+#[cfg(feature = "alloc")]
+mod if_alloc {
+ use super::*;
+ use alloc::boxed::Box;
+ unsafe impl<a, T, F> UnsafeFutureObj<a, T> for Box<F> where F: Future<_> + a {
+ fn into_raw(self) -> *mut(_) {
+ Box::into_raw(self)
+ }
+ 
+ fn drop(ptr: *mut(_)) {
+ drop(unsafe { Box::from_raw(ptr.cast::<F>()) })
+ }
+ 
+ }
+ 
+ unsafe impl<a, T: a> UnsafeFutureObj<a, T> for Box<_> {
+ fn into_raw(self) -> *mut(_) {
+ Box::into_raw(self)
+ }
+ 
+ fn drop(ptr: *mut(_)) {
+ drop(unsafe { Box::from_raw(ptr) })
+ }
+ 
+ }
+ 
+ unsafe impl<a, T: a> UnsafeFutureObj<a, T> for Box<_> {
+ fn into_raw(self) -> *mut(_) {
+ Box::into_raw(self)
+ }
+ 
+ fn drop(ptr: *mut(_)) {
+ drop(unsafe { Box::from_raw(ptr) })
+ }
+ 
+ }
+ 
+ unsafe impl<a, T, F> UnsafeFutureObj<a, T> for Pin<Box<F>> where F: Future<_> + a {
+ fn into_raw(self) -> *mut(_) {
+ let mut this = mem::ManuallyDrop::new(self);
+ unsafe { this.as_mut().get_unchecked_mut() as * mut _ }
+ }
+ 
+ fn drop(ptr: *mut(_)) {
+ drop(Pin::from(unsafe { Box::from_raw(ptr) }))
+ }
+ 
+ }
+ 
+ unsafe impl<a, T: a> UnsafeFutureObj<a, T> for Pin<Box<_>> {
+ fn into_raw(self) -> *mut(_) {
+ let mut this = mem::ManuallyDrop::new(self);
+ unsafe { this.as_mut().get_unchecked_mut() as * mut _ }
+ }
+ 
+ fn drop(ptr: *mut(_)) {
+ drop(Pin::from(unsafe { Box::from_raw(ptr) }))
+ }
+ 
+ }
+ 
+ unsafe impl<a, T: a> UnsafeFutureObj<a, T> for Pin<Box<_>> {
+ fn into_raw(self) -> *mut(_) {
+ let mut this = mem::ManuallyDrop::new(self);
+ unsafe { this.as_mut().get_unchecked_mut() as * mut _ }
+ }
+ 
+ fn drop(ptr: *mut(_)) {
+ drop(Pin::from(unsafe { Box::from_raw(ptr) }))
+ }
+ 
+ }
+ 
+ impl<a, F: Future<_> + Send + a> From<Box<F>> for FutureObj<'a, ()> {
+ fn from(boxed: Box<F>) -> Self {
+ Self::new(boxed)
+ }
+ 
+ }
+ 
+ impl<a> From<Box<_>> for FutureObj<'a, ()> {
+ fn from(boxed: Box<_>) -> Self {
+ Self::new(boxed)
+ }
+ 
+ }
+ 
+ impl<a, F: Future<_> + Send + a> From<Pin<Box<F>>> for FutureObj<'a, ()> {
+ fn from(boxed: Pin<Box<F>>) -> Self {
+ Self::new(boxed)
+ }
+ 
+ }
+ 
+ impl<a> From<Pin<Box<_>>> for FutureObj<'a, ()> {
+ fn from(boxed: Pin<Box<_>>) -> Self {
+ Self::new(boxed)
+ }
+ 
+ }
+ 
+ impl<a, F: Future<_> + a> From<Box<F>> for LocalFutureObj<'a, ()> {
+ fn from(boxed: Box<F>) -> Self {
+ Self::new(boxed)
+ }
+ 
+ }
+ 
+ impl<a> From<Box<_>> for LocalFutureObj<'a, ()> {
+ fn from(boxed: Box<_>) -> Self {
+ Self::new(boxed)
+ }
+ 
+ }
+ 
+ impl<a, F: Future<_> + a> From<Pin<Box<F>>> for LocalFutureObj<'a, ()> {
+ fn from(boxed: Pin<Box<F>>) -> Self {
+ Self::new(boxed)
+ }
+ 
+ }
+ 
+ impl<a> From<Pin<Box<_>>> for LocalFutureObj<'a, ()> {
+ fn from(boxed: Pin<Box<_>>) -> Self {
+ Self::new(boxed)
+ }
+ 
+ }
+ 
+}
+

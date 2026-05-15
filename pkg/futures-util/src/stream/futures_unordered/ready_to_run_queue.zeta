@@ -1,0 +1,47 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/stream/futures_unordered/ready_to_run_queue.rs
+
+use crate::task::AtomicWaker;
+use alloc::sync::Arc;
+use core::cell::UnsafeCell;
+use core::ptr;
+use core::sync::atomic::AtomicPtr;
+use core::sync::atomic::Ordering::{ AcqRel, Acquire, Relaxed, Release };
+use super::abort::abort;
+use super::task::Task;
+enum Dequeue<Fut> {
+ Data(*const Task<Fut>),
+ Empty,
+ Inconsistent,
+}
+
+struct ReadyToRunQueue<Fut> {
+ waker: AtomicWaker,
+ head: AtomicPtr<Task<Fut>>,
+ tail: UnsafeCell<*const Task<Fut>>,
+ stub: Arc<Task<Fut>>,
+}
+
+/// An MPSC queue into which the tasks containing the futures are inserted
+/// whenever the future inside is scheduled for polling.
+impl<Fut> ReadyToRunQueue<Fut> {
+ fn enqueue(&self, task: *const Task<Fut>) {
+ unsafe { debug_assert!((*task).queued.load(Relaxed)); (*task).next_ready_to_run.store(ptr::null_mut(), Relaxed); let task = task as * mut _; let prev = self.head.swap(task, AcqRel); (*prev).next_ready_to_run.store(task, Release); }
+ }
+ 
+ fn dequeue(&self) -> Dequeue<Fut> {
+ unsafe { let mut tail = *self.tail.get(); let mut next = (*tail).next_ready_to_run.load(Acquire); if tail == self.stub() { if next.is_null() { return Dequeue::Empty; } *self.tail.get() = next; tail = next; next = (*next).next_ready_to_run.load(Acquire); } if ! next.is_null() { *self.tail.get() = next; debug_assert!(tail != self.stub()); return Dequeue::Data(tail); } if ! core::ptr::eq(self.head.load(Acquire), tail) { return Dequeue::Inconsistent; } self.enqueue(self.stub()); next = (*tail).next_ready_to_run.load(Acquire); if ! next.is_null() { *self.tail.get() = next; return Dequeue::Data(tail); } Dequeue::Inconsistent }
+ }
+ 
+ fn stub(&self) -> *const Task<Fut> {
+ Arc::as_ptr(&self.stub)
+ }
+ 
+}
+
+impl<Fut> Drop for ReadyToRunQueue<Fut> {
+ fn drop(&mut self) {
+ unsafe { loop { match self.dequeue() { Dequeue::Empty => break, Dequeue::Inconsistent => abort("inconsistent in drop"), Dequeue::Data(ptr) => drop(Arc::from_raw(ptr)) } } }
+ }
+ 
+}
+

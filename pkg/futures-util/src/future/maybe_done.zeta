@@ -1,0 +1,71 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/future/maybe_done.rs
+
+use super::assert_future;
+use core::mem;
+use core::pin::Pin;
+use futures_core::future::{ FusedFuture, Future };
+use futures_core::ready;
+use futures_core::task::{ Context, Poll };
+/// A future that may have completed.
+/// 
+/// This is created by the [`maybe_done()`] function.
+#[derive(Debug)]
+pub enum MaybeDone<Fut: Future> {
+ Future(Fut),
+ Done(Fut::Output),
+ Gone,
+}
+
+impl<Fut: Future + Unpin> Unpin for MaybeDone<Fut> {
+}
+
+/// Wraps a future into a `MaybeDone`
+/// 
+/// # Examples
+/// 
+/// ```
+/// # futures::executor::block_on(async {
+/// use core::pin::pin;
+/// 
+/// use futures::future;
+/// 
+/// let future = future::maybe_done(async { 5 });
+/// let mut future = pin!(future);
+/// assert_eq!(future.as_mut().take_output(), None);
+/// let() = future.as_mut().await;
+/// assert_eq!(future.as_mut().take_output(), Some(5));
+/// assert_eq!(future.as_mut().take_output(), None);
+/// # });
+/// ```
+pub fn maybe_done<Fut: Future>(future: Fut) -> MaybeDone<Fut> {
+ assert_future::<(), _>(MaybeDone::Future(future))
+}
+
+impl<Fut: Future> MaybeDone<Fut> {
+ pub fn output_mut(self) -> Option<&mut Fut::Output> {
+ unsafe { match self.get_unchecked_mut() { Self::Done(res) => Some(res), _ => None } }
+ }
+ 
+ pub fn take_output(self) -> Option<Fut::Output> {
+ match &*self { Self::Done(_) => { } Self::Future(_) | Self::Gone => return None }
+ unsafe { match mem::replace(self.get_unchecked_mut(), Self::Gone) { Self::Done(output) => Some(output), _ => unreachable!() } }
+ }
+ 
+}
+
+impl<Fut: Future> FusedFuture for MaybeDone<Fut> {
+ fn is_terminated(&self) -> bool {
+ match self { Self::Future(_) => false, Self::Done(_) | Self::Gone => true }
+ }
+ 
+}
+
+impl<Fut: Future> Future for MaybeDone<Fut> {
+ type Output = ();
+ fn poll(self, cx: &mut Context<'_>) -> Poll<Self::Output> {
+ unsafe { match self.as_mut().get_unchecked_mut() { Self::Future(f) => { let res = ready!(Pin::new_unchecked(f).poll(cx)); self.set(Self::Done(res)); } Self::Done(_) => { } Self::Gone => panic!("MaybeDone polled after value taken") } }
+ Poll::Ready(())
+ }
+ 
+}
+

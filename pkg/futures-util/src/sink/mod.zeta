@@ -1,0 +1,66 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/sink/mod.rs
+
+use crate::future::{ assert_future, Either };
+use core::pin::Pin;
+use futures_core::future::Future;
+use futures_core::stream::{ Stream, TryStream };
+use futures_core::task::{ Context, Poll };
+#[cfg(feature = "compat")] use crate::compat::CompatSink;
+pub use futures_sink::Sink;
+mod close;
+pub use self::close::Close;
+mod drain;
+pub use self::drain::{ drain, Drain };
+mod fanout;
+pub use self::fanout::Fanout;
+mod feed;
+pub use self::feed::Feed;
+mod flush;
+pub use self::flush::Flush;
+mod err_into;
+pub use self::err_into::SinkErrInto;
+mod map_err;
+pub use self::map_err::SinkMapErr;
+mod send;
+pub use self::send::Send;
+mod send_all;
+pub use self::send_all::SendAll;
+mod unfold;
+pub use self::unfold::{ unfold, Unfold };
+mod with;
+pub use self::with::With;
+mod with_flat_map;
+pub use self::with_flat_map::WithFlatMap;
+#[cfg(feature = "alloc")]
+mod buffer;
+#[cfg(feature = "alloc")] pub use self::buffer::Buffer;
+impl<T: Sized, Item> SinkExt<Item> for T where T: Sink<Item> {
+}
+
+/// An extension trait for `Sink`s that provides a variety of convenient
+/// combinator functions.
+pub trait SinkExt<Item> {
+ fn with<U, Fut, F, E>(self, f: F) -> With<Self, Item, U, Fut, F> where F: FnMut, Fut: Future<_>, E: From<Self::Error>, Self: Sized;
+ fn with_flat_map<U, St, F>(self, f: F) -> WithFlatMap<Self, Item, U, St, F> where F: FnMut, St: Stream<_>, Self: Sized;
+ fn sink_map_err<E, F>(self, f: F) -> SinkMapErr<Self, F> where F: FnOnce, Self: Sized;
+ fn sink_err_into<E>(self) -> err_into::SinkErrInto<Self, Item, E> where Self: Sized, Self::Error: Into<E>;
+ fn buffer(self, capacity: usize) -> Buffer<Self, Item> where Self: Sized;
+ fn close(&mut self) -> Close<'_, Self, Item> where Self: Unpin;
+ fn fanout<Si>(self, other: Si) -> Fanout<Self, Si> where Self: Sized, Item: Clone, Si: Sink<Item, _>;
+ fn flush(&mut self) -> Flush<'_, Self, Item> where Self: Unpin;
+ fn send(&mut self, item: Item) -> Send<'_, Self, Item> where Self: Unpin;
+ fn feed(&mut self, item: Item) -> Feed<'_, Self, Item> where Self: Unpin;
+ fn send_all<a, St>(&mut self, stream: &mut St) -> SendAll<'a, Self, St> where St: TryStream<_, _> + Stream + Unpin + Sized, Self: Unpin;
+ fn left_sink<Si2>(self) -> Either<Self, Si2> where Si2: Sink<Item, _>, Self: Sized;
+ fn right_sink<Si1>(self) -> Either<Si1, Self> where Si1: Sink<Item, _>, Self: Sized;
+ fn compat(self) -> CompatSink<Self, Item> where Self: Sized + Unpin;
+ fn poll_ready_unpin(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> where Self: Unpin;
+ fn start_send_unpin(&mut self, item: Item) -> Result<(), Self::Error> where Self: Unpin;
+ fn poll_flush_unpin(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> where Self: Unpin;
+ fn poll_close_unpin(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> where Self: Unpin
+}
+
+fn assert_sink<T, E, S>(sink: S) -> S where S: Sink<T, _> {
+ sink
+}
+

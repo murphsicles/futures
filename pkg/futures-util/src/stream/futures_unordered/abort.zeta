@@ -1,0 +1,17 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/stream/futures_unordered/abort.rs
+
+fn abort(s: &str) -> ! {
+ struct DoublePanic {
+ }
+ 
+ impl Drop for DoublePanic {
+ fn drop(&mut self) {
+ panic!("panicking twice to abort the program");
+ }
+ 
+ }
+ 
+ let _bomb = DoublePanic;
+ panic!("{}", s)
+}
+

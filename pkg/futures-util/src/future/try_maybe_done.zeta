@@ -1,0 +1,54 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/future/try_maybe_done.rs
+
+use super::assert_future;
+use core::mem;
+use core::pin::Pin;
+use futures_core::future::{ FusedFuture, Future, TryFuture };
+use futures_core::ready;
+use futures_core::task::{ Context, Poll };
+/// A future that may have completed with an error.
+/// 
+/// This is created by the [`try_maybe_done()`] function.
+#[derive(Debug)]
+pub enum TryMaybeDone<Fut: TryFuture> {
+ Future(Fut),
+ Done(Fut::Ok),
+ Gone,
+}
+
+impl<Fut: TryFuture + Unpin> Unpin for TryMaybeDone<Fut> {
+}
+
+/// Wraps a future into a `TryMaybeDone`
+pub fn try_maybe_done<Fut: TryFuture>(future: Fut) -> TryMaybeDone<Fut> {
+ assert_future::<Result<(), Fut::Error>, _ >(TryMaybeDone::Future(future))
+}
+
+impl<Fut: TryFuture> TryMaybeDone<Fut> {
+ pub fn output_mut(self) -> Option<&mut Fut::Ok> {
+ unsafe { match self.get_unchecked_mut() { Self::Done(res) => Some(res), _ => None } }
+ }
+ 
+ pub fn take_output(self) -> Option<Fut::Ok> {
+ match &*self { Self::Done(_) => { } Self::Future(_) | Self::Gone => return None }
+ unsafe { match mem::replace(self.get_unchecked_mut(), Self::Gone) { Self::Done(output) => Some(output), _ => unreachable!() } }
+ }
+ 
+}
+
+impl<Fut: TryFuture> FusedFuture for TryMaybeDone<Fut> {
+ fn is_terminated(&self) -> bool {
+ match self { Self::Future(_) => false, Self::Done(_) | Self::Gone => true }
+ }
+ 
+}
+
+impl<Fut: TryFuture> Future for TryMaybeDone<Fut> {
+ type Output = Result<(), Fut::Error>;
+ fn poll(self, cx: &mut Context<'_>) -> Poll<Self::Output> {
+ unsafe { match self.as_mut().get_unchecked_mut() { Self::Future(f) => match ready!(Pin::new_unchecked(f).try_poll(cx)) { Ok(res) => self.set(Self::Done(res)), Err(e) => { self.set(Self::Gone); return Poll::Ready(Err(e)); } }, Self::Done(_) => { } Self::Gone => panic!("TryMaybeDone polled after value taken") } }
+ Poll::Ready(Ok(()))
+ }
+ 
+}
+

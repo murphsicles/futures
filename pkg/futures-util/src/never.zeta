@@ -1,0 +1,4 @@
+// Auto-converted from /tmp/df-futures-util-0.3.32/futures-util-0.3.32/src/never.rs
+
+pub type Never = core::convert::Infallible;
+

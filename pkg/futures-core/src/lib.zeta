@@ -1,0 +1,10 @@
+// Auto-converted from /tmp/df-futures-core-0.3.32/futures-core-0.3.32/src/lib.rs
+
+// [unsupported item]
+// [unsupported item]
+pub mod future;
+#[doc(no_inline)] pub use self::future::{ FusedFuture, Future, TryFuture };
+pub mod stream;
+#[doc(no_inline)] pub use self::stream::{ FusedStream, Stream, TryStream };
+#[macro_use]
+pub mod task;
